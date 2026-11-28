@@ -260,7 +260,15 @@ pub const AI_SELECTION_TRACKER_SCRIPT: &str = r#"
         }
     };
 
-    window.__geditor_dom_to_markdown = domToMarkdown;
+    window.__geditor_dom_to_markdown = function(node) {
+        if (!node) return "";
+        const raw = domToMarkdown(node);
+        return raw
+            .replace(/\r\n/g, "\n")
+            .replace(/^[ \t]+$/gm, "")
+            .replace(/\n{3,}/g, "\n\n")
+            .trim();
+    };
 
     function findInputField(root) {
         if (!root) return null;
@@ -787,20 +795,28 @@ pub const AI_SELECTION_TRACKER_SCRIPT: &str = r#"
         // 4. Completion: new text has >= 2 chars, stop button is gone, quiet for 1.2s
         if (curLength >= 2 && !isGenerating && quietDuration >= 1200) {
             state.status = 'done';
-            if (typeof window.__geditor_dom_to_markdown === 'function') {
-                state.resultMarkdown = window.__geditor_dom_to_markdown(curMsg).trim();
-            } else {
-                state.resultMarkdown = (curMsg.innerText || curMsg.textContent || '').trim();
-            }
+            const raw = typeof window.__geditor_dom_to_markdown === 'function'
+                ? window.__geditor_dom_to_markdown(curMsg)
+                : (curMsg.innerText || curMsg.textContent || '');
+            state.resultMarkdown = raw
+                .replace(/\r\n/g, '\n')
+                .replace(/^[ \t]+$/gm, '')
+                .replace(/\n{3,}/g, '\n\n')
+                .trim();
             return JSON.stringify(state);
         }
 
         if (elapsed > 120000) {
             if (state.lastTextLength > 10) {
                 state.status = 'done';
-                state.resultMarkdown = typeof window.__geditor_dom_to_markdown === 'function'
-                    ? window.__geditor_dom_to_markdown(curMsg).trim()
-                    : (curMsg.innerText || '').trim();
+                const raw = typeof window.__geditor_dom_to_markdown === 'function'
+                    ? window.__geditor_dom_to_markdown(curMsg)
+                    : (curMsg.innerText || '');
+                state.resultMarkdown = raw
+                    .replace(/\r\n/g, '\n')
+                    .replace(/^[ \t]+$/gm, '')
+                    .replace(/\n{3,}/g, '\n\n')
+                    .trim();
             } else {
                 state.status = 'error';
                 state.error = 'AI 응답 시간 초과 (120초)';
@@ -1255,6 +1271,19 @@ pub async fn ask_ai_with_prompt(
     Ok(())
 }
 
+fn normalize_markdown_blank_lines(text: &str) -> String {
+    let normalized = text.replace("\r\n", "\n");
+    let cleaned_lines: Vec<&str> = normalized
+        .lines()
+        .map(|line| if line.trim().is_empty() { "" } else { line })
+        .collect();
+    let mut result = cleaned_lines.join("\n");
+    while result.contains("\n\n\n") {
+        result = result.replace("\n\n\n", "\n\n");
+    }
+    result.trim().to_string()
+}
+
 /// Execute inline AI prompt: injects prompt into AI webview, triggers generation,
 /// monitors streaming completion, and extracts the resulting markdown text.
 #[tauri::command]
@@ -1389,7 +1418,7 @@ pub async fn execute_inline_ai_prompt(
                     .and_then(|v| v.as_str())
                     .unwrap_or("")
                     .to_string();
-                return Ok(markdown);
+                return Ok(normalize_markdown_blank_lines(&markdown));
             } else if status == "error" {
                 let err = val.get("error")
                     .and_then(|v| v.as_str())

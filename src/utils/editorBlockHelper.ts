@@ -37,8 +37,22 @@ export function calculateBlockEndInsertion(
   },
   cleanedOutput: string
 ): BlockInsertionResult {
+  const trimmedOutput = cleanedOutput
+    .replace(/\r\n/g, '\n')
+    .replace(/^[ \t]+$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
   let startLine = range.startLineNumber;
   let endLine = range.endLineNumber;
+
+  if (!trimmedOutput) {
+    return {
+      insertLineNumber: endLine,
+      insertColumn: getLineMaxColumn(endLine),
+      textToInsert: '',
+    };
+  }
 
   // If selection ends at column 1 of a subsequent line, don't include that line
   if (range.endColumn === 1 && endLine > startLine) {
@@ -58,7 +72,7 @@ export function calculateBlockEndInsertion(
     return {
       insertLineNumber: endLine,
       insertColumn: maxCol,
-      textToInsert: cleanedOutput,
+      textToInsert: trimmedOutput,
     };
   }
 
@@ -179,11 +193,11 @@ export function calculateBlockEndInsertion(
 
   let textToInsert = '';
   if (lineAfter === null || lineAfter === '') {
-    // EOF or next line is already empty
-    textToInsert = '\n\n' + cleanedOutput;
+    // EOF or next line is already empty: add 1 blank line above
+    textToInsert = '\n\n' + trimmedOutput;
   } else {
-    // Next line has content, add trailing newline so there is a blank line below too
-    textToInsert = '\n\n' + cleanedOutput + '\n';
+    // Next line has content: add 1 blank line above AND 1 blank line below
+    textToInsert = '\n\n' + trimmedOutput + '\n\n';
   }
 
   return {

@@ -139,13 +139,29 @@ export function generateAiPrompt(
 }
 
 /**
+ * Normalizes line endings and collapses multiple consecutive blank lines (2 or more empty lines)
+ * into a single blank line (\n\n).
+ */
+export function collapseConsecutiveBlankLines(text: string): string {
+  if (!text) return '';
+  return text
+    .replace(/\r\n/g, '\n')
+    .replace(/^[ \t]+$/gm, '')
+    .replace(/\n{3,}/g, '\n\n');
+}
+
+/**
  * Cleans and sanitizes raw AI response for inline editor insertion.
  * Unwraps outer code fences if the entire response was enclosed in one,
  * and removes common conversational preamble boilerplate.
+ * Collapses consecutive blank lines (2 or 3 blank lines) into a single blank line.
  */
 export function cleanInlineAiOutput(rawText: string, _isMarkdownDoc = true): string {
   let cleaned = rawText.trim();
   if (!cleaned) return '';
+
+  // Initial normalization of CRLF and collapsing multiple empty lines
+  cleaned = collapseConsecutiveBlankLines(cleaned);
 
   // Remove common AI conversational opening phrases
   const preamblePatterns = [
@@ -175,6 +191,9 @@ export function cleanInlineAiOutput(rawText: string, _isMarkdownDoc = true): str
   if (outerFenceMatch) {
     cleaned = outerFenceMatch[1].trim();
   }
+
+  // Final collapse of multiple consecutive blank lines down to a single blank line
+  cleaned = collapseConsecutiveBlankLines(cleaned).trim();
 
   return cleaned;
 }

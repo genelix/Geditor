@@ -1,22 +1,25 @@
-# Geditor Windows 인라인 AI(Alt+K) 기능 구현 상세 설계서 (v1.6)
+# Geditor Windows 인라인 AI(Alt+K) 기능 구현 상세 설계서 (v1.7)
 
-> **문서 버전**: v1.6.0  
+> **문서 버전**: v1.7.0  
 > **대상 플랫폼**: Windows 10 / 11 (64-bit)  
 > **기술 스택**: Tauri v2.x (Rust) + React 18 + TypeScript + Monaco Editor + Microsoft Edge WebView2  
-> **핵심 개선 사항 (v1.6)**: 
-> 1. **원본 선택 텍스트 100% 보존 및 블록 끝 하단 자동 삽입 (`calculateBlockEndInsertion`)**: 사용자가 본문에서 텍스트를 선택한 상태에서 인라인 AI 작성을 실행할 때, 기존의 선택 영역 덮어쓰기(삭제) 방식을 탈피하여 **원래 본문 텍스트를 100% 온전히 유지**하고, 해당 텍스트가 속한 **블록이 끝나는 바로 다음 줄에 AI 출력 결과가 자동으로 삽입**되도록 개선.
-> 2. **마크다운/일반 텍스트 블록 경계 지능형 판정**:
+> **핵심 개선 사항 (v1.7)**: 
+> 1. **마크다운 연속 빈 줄(2~3개 이상) 단일 빈 줄(1개) 자동 정규화 (`collapseConsecutiveBlankLines`)**:
+>    - Gemini가 반환하는 HTML을 Markdown으로 변환할 때, 각 블록 태그(`H1~H6`, `P`, `UL`, `OL`, `TABLE`)가 앞뒤로 `\n\n`을 부여하면서 인접 블록 간에 `\n\n\n\n`(빈 줄 3개)이 중첩 누적되는 현상 해결.
+>    - 2개, 3개 이상의 빈 줄(`\n{3,}`)을 마크다운 표준 단일 빈 줄(`\n\n`)로 자동 압축하여 에디터에 깔끔하게 삽입되도록 전 계층(WebView DOM, Rust 백엔드, 프론트엔드 파서, 블록 삽입 헬퍼) 4중 정규화 적용.
+> 2. **원본 선택 텍스트 100% 보존 및 블록 끝 하단 자동 삽입 (`calculateBlockEndInsertion`)**: 사용자가 본문에서 텍스트를 선택한 상태에서 인라인 AI 작성을 실행할 때, 기존의 선택 영역 덮어쓰기(삭제) 방식을 탈피하여 **원래 본문 텍스트를 100% 온전히 유지**하고, 해당 텍스트가 속한 **블록이 끝나는 바로 다음 줄에 AI 출력 결과가 자동으로 삽입**되도록 개선.
+> 3. **마크다운/일반 텍스트 블록 경계 지능형 판정**:
 >    - **표(Table)**: 연속된 `|` 파이프 행이 끝나는 마지막 줄.
 >    - **코드 블록(Code Block)**: 닫는 코드 펜스(` ``` ` 또는 `~~~`) 행.
 >    - **리스트/일련번호(List/Ordered List)**: 해당 들여쓰기 깊이(`baseIndent`)의 리스트 및 하위 리스트 항목이 끝나는 마지막 줄.
 >    - **인용구(Blockquote)**: 연속된 `>` 인용 블록이 끝나는 마지막 줄.
 >    - **제목(Heading)**: 제목 행 (`# ~ ######`) 또는 setext 밑줄 행.
 >    - **일반 문단(Paragraph)**: 빈 줄(공백행) 또는 다른 마크다운 블록 요소가 시작되기 직전까지의 문단 마지막 줄.
-> 3. **블록 간 여백 자동 포맷팅 (`\n\n`)**: 원본 블록과 생성된 AI 블록 사이에 빈 줄을 자동으로 두어 마크다운 포맷이 완벽히 분리되도록 보장.
-> 4. **AI 프롬프트 중복 출력 제어**: `- 참조 본문 내용을 그대로 다시 복사하거나 반복하지 말고, 지시사항에 따른 새로운 결과 내용만 바로 작성하세요.` 지침을 프롬프트에 추가하여 AI가 원본 제목을 중복 출력하지 않도록 제어.
-> 5. **반응형 모바일 사이드바 및 회색 음영 스크림 자동 해제 (`closeDrawersAndBackdrops`)**: 창 폭이 좁은 사이드바 환경에서 제미나이가 모바일 서랍 메뉴를 열고 배경에 회색 반투명 스크림(`mat-drawer-backdrop`, `cdk-overlay-backdrop`, `.scrim`)을 깔아 클릭을 가로막는 현상을 감지하고, 스크림 클릭 및 `style.display='none'`, `pointerEvents='none'`, 서랍 닫기 버튼 자동 클릭으로 화면 음영과 클릭 차단을 완벽 해제.
-> 6. **전송 버튼 검색 영역 한정 및 오선택 방지 (`findSendButton`)**: 문서 전체에서 `"프롬프트"`라는 단어가 들어간 임의의 버튼(예: `새 프롬프트`)을 전송 버튼으로 잘못 식별하던 치명적 오류를 해결. 입력 필드의 부모 컨테이너(`rich-textarea`, `.input-area`, `fieldset` 등) 내부를 1순위로 검색하고, `새 프롬프트`, `New chat` 버튼은 제외하며 `프롬프트 제출`, `보내기`, `전송`, `Send` 등 명확한 전송 버튼만 매칭.
-> 7. **클릭과 Enter 키보드 이벤트의 동시 다중 방출 (`submitPromptOnce`)**: 전송 버튼 발견 시 비활성화 속성(`disabled`, `aria-disabled`)을 제거하고 버튼 본체, 내부 아이콘(`<mat-icon>`, `<svg>`), 컨테이너를 차례로 클릭함과 동시에, 입력 필드 및 부모 `rich-textarea`에 `Enter`(키코드 13, `shiftKey: false`) 키보드 이벤트를 반드시 함께 방출하여 Angular 프레임워크가 어떤 리스너를 사용하든 100% 제출이 촉발되도록 보장.
+> 4. **블록 간 여백 자동 포맷팅 (`\n\n`)**: 원본 블록과 생성된 AI 블록 사이에 빈 줄을 자동으로 두어 마크다운 포맷이 완벽히 분리되도록 보장.
+> 5. **AI 프롬프트 중복 출력 제어**: `- 참조 본문 내용을 그대로 다시 복사하거나 반복하지 말고, 지시사항에 따른 새로운 결과 내용만 바로 작성하세요.` 지침을 프롬프트에 추가하여 AI가 원본 제목을 중복 출력하지 않도록 제어.
+> 6. **반응형 모바일 사이드바 및 회색 음영 스크림 자동 해제 (`closeDrawersAndBackdrops`)**: 창 폭이 좁은 사이드바 환경에서 제미나이가 모바일 서랍 메뉴를 열고 배경에 회색 반투명 스크림(`mat-drawer-backdrop`, `cdk-overlay-backdrop`, `.scrim`)을 깔아 클릭을 가로막는 현상을 감지하고, 스크림 클릭 및 `style.display='none'`, `pointerEvents='none'`, 서랍 닫기 버튼 자동 클릭으로 화면 음영과 클릭 차단을 완벽 해제.
+> 7. **전송 버튼 검색 영역 한정 및 오선택 방지 (`findSendButton`)**: 문서 전체에서 `"프롬프트"`라는 단어가 들어간 임의의 버튼(예: `새 프롬프트`)을 전송 버튼으로 잘못 식별하던 치명적 오류를 해결. 입력 필드의 부모 컨테이너(`rich-textarea`, `.input-area`, `fieldset` 등) 내부를 1순위로 검색하고, `새 프롬프트`, `New chat` 버튼은 제외하며 `프롬프트 제출`, `보내기`, `전송`, `Send` 등 명확한 전송 버튼만 매칭.
+> 8. **클릭과 Enter 키보드 이벤트의 동시 다중 방출 (`submitPromptOnce`)**: 전송 버튼 발견 시 비활성화 속성(`disabled`, `aria-disabled`)을 제거하고 버튼 본체, 내부 아이콘(`<mat-icon>`, `<svg>`), 컨테이너를 차례로 클릭함과 동시에, 입력 필드 및 부모 `rich-textarea`에 `Enter`(키코드 13, `shiftKey: false`) 키보드 이벤트를 반드시 함께 방출하여 Angular 프레임워크가 어떤 리스너를 사용하든 100% 제출이 촉발되도록 보장.
 
 ---
 
@@ -876,8 +879,22 @@ export function calculateBlockEndInsertion(
   },
   cleanedOutput: string
 ): BlockInsertionResult {
+  const trimmedOutput = cleanedOutput
+    .replace(/\r\n/g, '\n')
+    .replace(/^[ \t]+$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
   let startLine = range.startLineNumber;
   let endLine = range.endLineNumber;
+
+  if (!trimmedOutput) {
+    return {
+      insertLineNumber: endLine,
+      insertColumn: getLineMaxColumn(endLine),
+      textToInsert: '',
+    };
+  }
 
   // 다음 행 1열까지 드래그된 경우 직전 줄로 보정
   if (range.endColumn === 1 && endLine > startLine) {
@@ -896,7 +913,7 @@ export function calculateBlockEndInsertion(
     return {
       insertLineNumber: endLine,
       insertColumn: maxCol,
-      textToInsert: cleanedOutput,
+      textToInsert: trimmedOutput,
     };
   }
 
@@ -1003,9 +1020,11 @@ export function calculateBlockEndInsertion(
 
   let textToInsert = '';
   if (lineAfter === null || lineAfter === '') {
-    textToInsert = '\n\n' + cleanedOutput;
+    // EOF 또는 다음 줄이 이미 빈 줄인 경우: 상단에만 빈 줄 1개 추가
+    textToInsert = '\n\n' + trimmedOutput;
   } else {
-    textToInsert = '\n\n' + cleanedOutput + '\n';
+    // 다음 줄에 본문 내용이 있는 경우: 상단 빈 줄 1개 + 하단 빈 줄 1개 추가
+    textToInsert = '\n\n' + trimmedOutput + '\n\n';
   }
 
   return {
@@ -1016,7 +1035,59 @@ export function calculateBlockEndInsertion(
 }
 ```
 
-### 4.3 `EditorPane.tsx` 연동
+### 4.3 마크다운 연속 빈 줄 단일화 및 AI 응답 정제 (`aiCodeParser.ts`)
+
+```typescript
+/**
+ * 연속된 2개 이상의 빈 줄(3개 이상의 \n)을 마크다운 표준 단일 빈 줄(\n\n)로 정규화합니다.
+ */
+export function collapseConsecutiveBlankLines(text: string): string {
+  if (!text) return '';
+  return text
+    .replace(/\r\n/g, '\n')
+    .replace(/^[ \t]+$/gm, '')
+    .replace(/\n{3,}/g, '\n\n');
+}
+
+export function cleanInlineAiOutput(rawText: string, _isMarkdownDoc = true): string {
+  let cleaned = rawText.trim();
+  if (!cleaned) return '';
+
+  // 1. CRLF 정규화 및 공백행 압축
+  cleaned = collapseConsecutiveBlankLines(cleaned);
+
+  // 2. AI 대화형 서두 제거 (네, 요청하신 내용입니다 등)
+  const preamblePatterns = [
+    /^(?:네[,\.\s]|물론입니다[,\.\s]|요청하신[^\n]*입니다[:\.\s]*\n+)+/i,
+    /^(?:다음은\s+[^\n]*결과입니다[:\.\s]*\n+)+/i,
+    /^(?:아래는\s+[^\n]*내용입니다[:\.\s]*\n+)+/i,
+  ];
+  for (const pattern of preamblePatterns) {
+    cleaned = cleaned.replace(pattern, '').trim();
+  }
+
+  // 3. AI 대화형 맺음말 제거 (더 필요하신 점이 있으시면 등)
+  const closingPatterns = [
+    /\n+(?:더\s*필요하신\s*점이\s*있으시면[^\n]*\.*|\s*도움이\s*되셨길[^\n]*\.*|\s*추가\s*질문이\s*있으시면[^\n]*\.*)$/i,
+  ];
+  for (const pattern of closingPatterns) {
+    cleaned = cleaned.replace(pattern, '').trim();
+  }
+
+  // 4. 전체가 단일 코드 블록으로 감싸진 경우 unwrapping
+  const outerFenceMatch = cleaned.match(/^```(?:[a-zA-Z0-9_-]+)?\r?\n([\s\S]*?)\r?\n```$/);
+  if (outerFenceMatch) {
+    cleaned = outerFenceMatch[1].trim();
+  }
+
+  // 5. 2~3개의 연속 빈 줄을 1개의 빈 줄로 최종 정규화
+  cleaned = collapseConsecutiveBlankLines(cleaned).trim();
+
+  return cleaned;
+}
+```
+
+### 4.4 `EditorPane.tsx` 연동
 
 ```typescript
 const targetRange = inlineAiState.hasSelection && inlineAiState.selectedRange
@@ -1058,9 +1129,9 @@ editor.revealPositionInCenterIfOutsideViewport(new monaco.Position(targetFocusLi
 
 ---
 
-## 5. ⚠️ 윈도우 환경 개발 시 7대 초기 오류 방지 핵심 주의사항 (Crucial Precautions)
+## 5. ⚠️ 윈도우 환경 개발 시 8대 초기 오류 방지 핵심 주의사항 (Crucial Precautions)
 
-회사에서 윈도우 PC 환경으로 코드를 이식하거나 기능을 확장할 때, 아래 7가지 사항을 엄격히 준수하여 초기 오류를 사전에 차단하십시오:
+회사에서 윈도우 PC 환경으로 코드를 이식하거나 기능을 확장할 때, 아래 8가지 사항을 엄격히 준수하여 초기 오류를 사전에 차단하십시오:
 
 ### 1) 전송 버튼 연타 금지 (`submitDispatched` 단일 제출 필수)
 - **위험**: 제미나이 웹에서 짧은 시간 동안 여러 번의 전송(클릭/Enter) 이벤트가 유입되면, 백엔드 세션 라우터가 12개의 신규 세션을 동시에 생성하면서 이전 세션을 전부 Abort(중단) 처리하여 응답 스트림이 끊어지고 45초/120초 타임아웃이 발생합니다.
@@ -1100,6 +1171,11 @@ editor.revealPositionInCenterIfOutsideViewport(new monaco.Position(targetFocusLi
 - **위험**: 윈도우 내장 터미널을 구동하는 `portable-pty`의 ConPTY 기능은 Windows 10 Build 1809 (10.0.17763) 이상에서만 지원됩니다.
 - **수칙**: 대상 윈도우 PC가 최신 Windows 10 또는 Windows 11인지 사전에 확인하십시오.
 
+### 8) 마크다운 연속 빈 줄(2개, 3개 이상) 단일 빈 줄(1개) 정규화
+- **위험**: Gemini 웹뷰의 HTML을 마크다운으로 파싱할 때 `<h2>`, `<h3>`, `<ul>`, `<p>` 등 각 블록 요소가 독립적으로 `\n\n` 여백을 반환하여 인접 블록 간에 `\n\n\n\n`(3개의 빈 줄)으로 증폭되어 본문에 삽입될 때 불필요하게 넓은 빈 줄이 생길 수 있습니다.
+- **수칙**:
+  - `window.__geditor_dom_to_markdown`, Rust 백엔드 `normalize_markdown_blank_lines`, 프론트엔드 `cleanInlineAiOutput`, 블록 삽입 `calculateBlockEndInsertion` 전체 경로에서 `text.replace(/\r\n/g, '\n').replace(/^[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim()`을 적용하여 2~3개의 연속 빈 줄을 항상 마크다운 표준 단일 빈 줄(`\n\n`)로 자동 압축합니다.
+
 ---
 
 ## 6. 검증 체크리스트
@@ -1107,10 +1183,12 @@ editor.revealPositionInCenterIfOutsideViewport(new monaco.Position(targetFocusLi
    - 본문 텍스트를 드래그한 상태에서 `Alt+K` 실행 시, 기존 텍스트가 사라지지 않고 그대로 유지되는지 확인
 2. **블록 하단 줄 삽입 확인**:
    - 표, 리스트, 코드 블록, 인용구, 일반 문단의 마지막 줄 바로 아래에 빈 줄과 함께 AI 응답이 깔끔하게 삽입되는지 확인
-3. **단일 채팅 생성 확인**:
+3. **마크다운 빈 줄(1개) 정규화 확인**:
+   - 제목, 부제목, 리스트 항목 간에 2개, 3개의 빈 줄이 반복되지 않고 정확히 1개의 빈 줄(`\n\n`)로 깨끗하게 저장되는지 확인
+4. **단일 채팅 생성 확인**:
    - `Alt+K` 실행 시 제미나이에 오직 1개의 채팅만 생성되고 12회 중복 세션 버그가 발생하지 않는지 확인
-4. **타임아웃 완전 방지 및 본문 즉시 반영**:
+5. **타임아웃 완전 방지 및 본문 즉시 반영**:
    - 응답 완료 즉시 에디터에 결과가 삽입되고 커서가 생성된 내용 위치로 자동 이동하는지 확인
-5. **윈도우 전용 단축키 및 터미널 동작**:
+6. **윈도우 전용 단축키 및 터미널 동작**:
    - `Ctrl+S`, `Ctrl+N`, `Ctrl+W` 및 `Alt+K`, `Alt+V` 단축키 정상 작동
    - 하단 터미널에서 PowerShell 프롬프트 정상 출력 및 명령어 실행 확인
