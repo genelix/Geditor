@@ -423,7 +423,6 @@
             el.dispatchEvent(new MouseEvent('mousedown', opts));
             el.dispatchEvent(new PointerEvent('pointerup', opts));
             el.dispatchEvent(new MouseEvent('mouseup', opts));
-            el.dispatchEvent(new MouseEvent('click', opts));
             el.click();
         } catch(e) {
             try { el.click(); } catch(e2) {}
@@ -455,7 +454,7 @@
         } catch(e) {}
     }
 
-    // 단 1회 확정 제출 함수 (클릭 + Enter 키 동시 방출로 제출 신뢰성 100% 보장)
+    // 단 1회 확정 제출 함수 (정확히 1개의 전송 이벤트만 방출하여 중복 세션 생성 원천 방지)
     function submitPromptOnce(targetInput) {
         if (!targetInput) return false;
         closeDrawersAndBackdrops();
@@ -470,24 +469,14 @@
                 sendBtn.classList.remove('disabled');
             } catch(e) {}
 
+            // 전송 버튼에 단 1회의 클릭 이벤트만 방출
             triggerClick(sendBtn);
-            const child = sendBtn.querySelector('mat-icon, svg, span');
-            if (child) triggerClick(child);
-            const container = sendBtn.closest('.send-button-container') || sendBtn.parentElement;
-            if (container && container !== sendBtn) triggerClick(container);
+            closeDrawersAndBackdrops();
+            return true;
         }
 
-        // 항상 입력 필드 및 상위 rich-textarea 래퍼에 Enter 키 동시 방출
+        // 전송 버튼이 없을 때만 Enter 키보드 이벤트 폴백
         triggerEnter(targetInput);
-        const rich = targetInput.closest('rich-textarea') || targetInput.closest('.input-area');
-        if (rich && rich !== targetInput) {
-            triggerEnter(rich);
-        }
-
-        if (targetInput.form) {
-            try { targetInput.form.requestSubmit(); } catch(fe) {}
-        }
-
         closeDrawersAndBackdrops();
         return true;
     }

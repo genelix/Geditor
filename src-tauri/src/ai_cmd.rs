@@ -530,7 +530,6 @@ pub const AI_SELECTION_TRACKER_SCRIPT: &str = r#"
             el.dispatchEvent(new MouseEvent('mousedown', opts));
             el.dispatchEvent(new PointerEvent('pointerup', opts));
             el.dispatchEvent(new MouseEvent('mouseup', opts));
-            el.dispatchEvent(new MouseEvent('click', opts));
             el.click();
         } catch(e) {
             try { el.click(); } catch(e2) {}
@@ -576,24 +575,14 @@ pub const AI_SELECTION_TRACKER_SCRIPT: &str = r#"
                 sendBtn.classList.remove('disabled');
             } catch(e) {}
 
+            // Send exactly 1 click to the send button (prevents multiple duplicate sessions)
             triggerClick(sendBtn);
-            const child = sendBtn.querySelector('mat-icon, svg, span');
-            if (child) triggerClick(child);
-            const container = sendBtn.closest('.send-button-container') || sendBtn.parentElement;
-            if (container && container !== sendBtn) triggerClick(container);
+            closeDrawersAndBackdrops();
+            return true;
         }
 
-        // Always also trigger Enter on targetInput AND rich-textarea wrapper
+        // Only fallback to Enter key if send button is not found
         triggerEnter(targetInput);
-        const rich = targetInput.closest('rich-textarea') || targetInput.closest('.input-area');
-        if (rich && rich !== targetInput) {
-            triggerEnter(rich);
-        }
-
-        if (targetInput.form) {
-            try { targetInput.form.requestSubmit(); } catch(fe) {}
-        }
-
         closeDrawersAndBackdrops();
         return true;
     }
